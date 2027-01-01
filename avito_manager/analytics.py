@@ -8,6 +8,11 @@ FIELDS = {"views":"uniqViews", "contacts":"uniqContacts", "favorites":"uniqFavor
 PAGE_SIZE = 50
 MAX_PAGES = 100
 BATCH_SIZE = 200
+# Fixed diagnostic labels; never include response payloads or listing identifiers.
+COVERAGE_REASONS = (
+    "statistics_item_missing", "statistics_days_missing",
+    "statistics_counters_missing",
+)
 
 class AnalyticsError(ValueError):
     """Sanitized analytics contract failure."""
@@ -56,7 +61,7 @@ def recommendation(metrics):
         return ["collect_more_data"]
     return ["monitor"]
 
-def summarize(listing, raw, day_keys):
+def summarize(listing, raw, day_keys, *, item_present=True):
     allowed_days=set(day_keys)
     daily={}
     for entry in raw:
@@ -75,6 +80,15 @@ def summarize(listing, raw, day_keys):
         counts[name]=len(values)
         observed[name]=sum(values) if values else None
         metrics[name]=observed[name] if counts[name]==len(day_keys) else None
+    reasons=[]
+    if not item_present:
+        reasons.append("statistics_item_missing")
+    elif len(daily)<len(day_keys):
+        reasons.append("statistics_days_missing")
+    if any(value is None for row in daily.values() for value in row.values()):
+        reasons.append("statistics_counters_missing")
+    # A leading gap can occur on a new listing, but does not prove its age.
+    leading_gap=bool(daily) and day_keys[0] not in daily
     category=listing.get("category")
     if not isinstance(category,dict):
         category={}
@@ -82,6 +96,7 @@ def summarize(listing, raw, day_keys):
             "category_id":category.get("id") if positive_int(category.get("id")) else None,
             "category":category.get("name") if isinstance(category.get("name"),str) else None,
             **metrics,"observed":observed,"covered_days":counts,
+            "coverage_reasons":reasons,"leading_day_gap":leading_gap,
             "contact_rate_percent":ratio(metrics["contacts"],metrics["views"]),
             "recommendations":recommendation(metrics)}
     return result, daily
@@ -114,7 +129,8 @@ def collect_report(client,start,end):
             all_stats[row["itemId"]]=row["stats"]
     detailed,by_category,per_day=[],defaultdict(list),defaultdict(list)
     for listing in listings:
-        summary,daily=summarize(listing,all_stats.get(listing["id"],[]),day_keys)
+        summary,daily=summarize(listing,all_stats.get(listing["id"],[]),day_keys,
+                                item_present=listing["id"] in all_stats)
         detailed.append(summary)
         by_category[(summary["category_id"],summary["category"])].append(summary)
         for day in day_keys:

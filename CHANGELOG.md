@@ -24,3 +24,9 @@
 ### Known limitations
 - Actual account permissions and endpoint response contracts require live verification.
 - No commercial multi-tenant storage, delegated OAuth or MCP integration yet.
+
+## v0.2.1 — coverage diagnostics
+
+- Distinguish missing statistics items, missing days and missing counters; preserve unknowns and strict full-period readiness.
+- Public CI emits only fixed reason labels; private reports explain per-listing coverage and leading gaps without assuming publication dates.
+- Four regression tests cover mixed coverage, leading gaps, output privacy and reporting.

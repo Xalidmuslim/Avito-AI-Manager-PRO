@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
-from .analytics import collect_report
+from .analytics import collect_report, COVERAGE_REASONS
 from .auth import Credentials
 from .client import AvitoClient
 from .transport import ApiError
@@ -55,6 +55,24 @@ def render_report(report):
     for row in report["listings"]:
         advice="; ".join(ADVICE.get(r,"Проверить") for r in row["recommendations"])
         lines.append(f"| {row['id']} | {cell(row['title'])} | {metrics(row)} | {cell(advice)} |")
+    incomplete=[row for row in report["listings"] if row.get("coverage_reasons")]
+    if incomplete:
+        labels={
+            "statistics_item_missing":"Нет строки объявления в статистике API",
+            "statistics_days_missing":"Нет данных за часть дней",
+            "statistics_counters_missing":"Нет отдельных счётчиков",
+        }
+        lines += ["","## Диагностика покрытия (приватно)","",
+                  "Пропуски не считаются нулями. Начальный пропуск может быть связан с недавней публикацией, но не подтверждает её дату.",
+                  "| ID | Дней: просмотры / контакты / избранное | Причина |",
+                  "|---:|---|---|"]
+        for row in incomplete:
+            covered=row["covered_days"]
+            count="/".join(str(covered[k]) for k in ("views","contacts","favorites"))
+            descriptions=[labels[r] for r in COVERAGE_REASONS if r in row["coverage_reasons"]]
+            if row.get("leading_day_gap"):
+                descriptions.append("Пропуск в начале периода")
+            lines.append(f"| {row['id']} | {count} из {coverage['days']} | {cell('; '.join(descriptions))} |")
     lines += ["","## Динамика по дням","",
         "| Дата | Просмотры | Контакты | Избранное | Отношение |","|---|---:|---:|---:|---:|"]
     for row in report["daily"]:
@@ -81,6 +99,17 @@ def report_status(report):
         return "empty"
     return "complete" if coverage["listings"]==coverage["complete_listings"] else "partial"
 
+def public_status(report):
+    """Emit only fixed labels; do not emit metric values, counts or identifiers."""
+    status=report_status(report)
+    result={"analytics":status}
+    if status=="partial":
+        reasons={reason for row in report["listings"]
+                 for reason in row.get("coverage_reasons",())
+                 if reason in COVERAGE_REASONS}
+        result["reasons"]=[reason for reason in COVERAGE_REASONS if reason in reasons] or ["coverage_unspecified"]
+    return result
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description="Private read-only analytics")
     parser.add_argument("--live",action="store_true",required=True)
@@ -103,7 +132,7 @@ def main(argv=None):
             folder=save_report(report,Path("reports"))
             print(json.dumps({"analytics":status,"snapshot":str(folder)}))
         else:
-            print(json.dumps({"analytics":status}))
+            print(json.dumps(public_status(report)))
         return 0 if status in ("complete","empty") else 1
     except ApiError as exc:
         print(json.dumps({"analytics":f"http_{exc.status}"}))

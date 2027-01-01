@@ -97,3 +97,43 @@ class AnalyticsTests(unittest.TestCase):
         row=collect_report(Fake([item(1)],[rows(1,day(str(D1)))]),D1,D2)["listings"][0]
         self.assertFalse(row["leading_day_gap"])
         self.assertIsNone(row["views"])
+
+    def test_partial_observed_totals_and_paired_rate(self):
+        f=Fake([item(1),item(2),item(3,category="Other")],[
+            rows(1,day(str(D1),100,None,0),day(str(D2),10,5,0)),
+            rows(2,day(str(D1),None,20,2)),
+            rows(3,day(str(D2),90,5,3))])
+        r=collect_report(f,D1,D2)
+        w=r["totals"]["observed_window"]
+        self.assertEqual(w["expected_cells"],6)
+        self.assertEqual(w["covered_cells"],{"views":3,"contacts":3,"favorites":4})
+        self.assertEqual((w["views"],w["contacts"],w["favorites"]),(200,30,5))
+        self.assertEqual((w["paired_cells"],w["paired_views"],w["paired_contacts"]),(2,100,10))
+        self.assertEqual(w["contact_rate_percent"],10.0)
+        self.assertIsNone(r["totals"]["views"])
+        self.assertIsNone(r["totals"]["contact_rate_percent"])
+        self.assertEqual(r["ranking_by_contacts"],[])
+        self.assertEqual(r["categories"][0]["observed_window"]["paired_cells"],1)
+        self.assertEqual(r["daily"][0]["observed_window"]["paired_cells"],0)
+        self.assertIsNone(r["daily"][0]["observed_window"]["contact_rate_percent"])
+        self.assertEqual(r["daily"][1]["observed_window"]["contact_rate_percent"],10.0)
+
+    def test_no_observations_and_explicit_zero_distinct(self):
+        r=collect_report(Fake([item(1),item(2)],[rows(2,day(str(D1),0,0,0))]),D1,D2)
+        a,b=r["listings"]
+        self.assertIsNone(a["observed_window"]["views"])
+        self.assertEqual(a["observed_window"]["covered_cells"]["views"],0)
+        self.assertEqual(b["observed_window"]["views"],0)
+        self.assertEqual(b["observed_window"]["covered_cells"]["views"],1)
+        self.assertIsNone(b["observed_window"]["contact_rate_percent"])
+        empty=collect_report(Fake([],[]),D1,D2)["totals"]["observed_window"]
+        self.assertEqual(empty["expected_cells"],0)
+        self.assertIsNone(empty["views"])
+
+    def test_complete_observed_matches_full_period(self):
+        r=collect_report(Fake([item(1)],[rows(1,day(str(D1),100,5,0),day(str(D2),50,4,1))]),D1,D2)
+        w=r["totals"]["observed_window"]
+        for key in ("views","contacts","favorites","contact_rate_percent"):
+            self.assertEqual(w[key],r["totals"][key])
+        self.assertEqual(w["paired_cells"],w["expected_cells"])
+        self.assertEqual(r["ranking_by_contacts"],[1])

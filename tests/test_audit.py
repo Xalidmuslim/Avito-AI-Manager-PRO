@@ -68,3 +68,23 @@ class AuditTests(unittest.TestCase):
         self.assertIn("1/1/0 из 2",rendered)
         self.assertIn("Пропуск в начале периода",rendered)
         self.assertIn("не подтверждает",rendered)
+
+    def test_partial_observed_report_and_safe_status(self):
+        from datetime import date
+        from avito_manager.audit import public_status
+        from avito_manager.analytics import collect_report
+        from test_analytics import Fake,item,rows,day
+        r=collect_report(Fake([item(7,"PRIVATE NAME")],[rows(7,day("2026-12-30",123,5,0))]),
+                         date(2026,12,30),date(2026,12,31))
+        md=render_report(r)
+        self.assertIn("Фактически полученные данные (не итог периода)",md)
+        self.assertIn("123 (1/2)",md)
+        self.assertIn("0 (1/2)",md)
+        self.assertIn("4.07% (1/2)",md)
+        self.assertIn("н/д (0/1)",md)
+        self.assertEqual(public_status(r),{"analytics":"partial","reasons":["statistics_days_missing"],
+                                          "report_availability":"observed_data"})
+        no_data=collect_report(Fake([item(7)],[]),date(2026,12,30),date(2026,12,31))
+        self.assertEqual(public_status(no_data)["report_availability"],"no_observations")
+        self.assertNotIn("PRIVATE NAME",str(public_status(r)))
+        self.assertNotIn("123",str(public_status(r)))

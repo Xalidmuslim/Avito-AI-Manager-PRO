@@ -49,6 +49,45 @@ def checked_dates(start,end):
 def ratio(contacts,views):
     return round(100*contacts/views,2) if contacts is not None and views is not None and views>0 else None
 
+def observed_window(cells):
+    """Sum only observed listing-day cells; pair views/contacts on identical cells."""
+    counts={key:0 for key in FIELDS}
+    sums={key:0 for key in FIELDS}
+    paired_count=paired_views=paired_contacts=0
+    for row in cells:
+        for key in FIELDS:
+            if row[key] is not None:
+                counts[key]+=1
+                sums[key]+=row[key]
+        if row["views"] is not None and row["contacts"] is not None:
+            paired_count+=1
+            paired_views+=row["views"]
+            paired_contacts+=row["contacts"]
+    return {
+        "expected_cells":len(cells),"covered_cells":counts,
+        **{key:sums[key] if counts[key] else None for key in FIELDS},
+        "paired_cells":paired_count,
+        "paired_views":paired_views if paired_count else None,
+        "paired_contacts":paired_contacts if paired_count else None,
+        "contact_rate_percent":ratio(paired_contacts,paired_views) if paired_count else None,
+    }
+
+def combine_observed(windows):
+    """Combine disjoint listing-day windows without averaging their percentages."""
+    counts={key:sum(w["covered_cells"][key] for w in windows) for key in FIELDS}
+    paired_count=sum(w["paired_cells"] for w in windows)
+    paired_views=sum(w["paired_views"] for w in windows if w["paired_cells"])
+    paired_contacts=sum(w["paired_contacts"] for w in windows if w["paired_cells"])
+    return {
+        "expected_cells":sum(w["expected_cells"] for w in windows),
+        "covered_cells":counts,
+        **{key:sum(w[key] for w in windows if w["covered_cells"][key]) if counts[key] else None for key in FIELDS},
+        "paired_cells":paired_count,
+        "paired_views":paired_views if paired_count else None,
+        "paired_contacts":paired_contacts if paired_count else None,
+        "contact_rate_percent":ratio(paired_contacts,paired_views) if paired_count else None,
+    }
+
 def recommendation(metrics):
     views,contacts=metrics["views"],metrics["contacts"]
     if views is None or contacts is None:
@@ -97,6 +136,7 @@ def summarize(listing, raw, day_keys, *, item_present=True):
             "category":category.get("name") if isinstance(category.get("name"),str) else None,
             **metrics,"observed":observed,"covered_days":counts,
             "coverage_reasons":reasons,"leading_day_gap":leading_gap,
+            "observed_window":observed_window([daily.get(day,dict.fromkeys(FIELDS)) for day in day_keys]),
             "contact_rate_percent":ratio(metrics["contacts"],metrics["views"]),
             "recommendations":recommendation(metrics)}
     return result, daily
@@ -140,8 +180,10 @@ def collect_report(client,start,end):
             "scope":"currently_active_listings","date_from":start.isoformat(),"date_to":end.isoformat(),
             "metric_basis":"sum_of_daily_unique_counters_not_period_unique_users",
             "coverage":{"listings":len(detailed),"complete_listings":len(complete),"days":len(day_keys)},
-            "totals":aggregate(detailed),
-            "categories":[{"category_id":i,"category":n,"listing_count":len(rs),**aggregate(rs)} for (i,n),rs in by_category.items()],
-            "daily":[{"date":d,**aggregate(per_day[d])} for d in day_keys],
+            "totals":{**aggregate(detailed),"observed_window":combine_observed([r["observed_window"] for r in detailed])},
+            "categories":[{"category_id":i,"category":n,"listing_count":len(rs),**aggregate(rs),
+                            "observed_window":combine_observed([r["observed_window"] for r in rs])}
+                          for (i,n),rs in by_category.items()],
+            "daily":[{"date":d,**aggregate(per_day[d]),"observed_window":observed_window(per_day[d])} for d in day_keys],
             "ranking_by_contacts":[r["id"] for r in sorted(complete,key=lambda r:(-r["contacts"],-r["views"],r["id"]))],
             "listings":detailed}

@@ -30,3 +30,10 @@
 - Distinguish missing statistics items, missing days and missing counters; preserve unknowns and strict full-period readiness.
 - Public CI emits only fixed reason labels; private reports explain per-listing coverage and leading gaps without assuming publication dates.
 - Four regression tests cover mixed coverage, leading gaps, output privacy and reporting.
+
+## v0.2.2 — observed-data reporting
+
+- Add separate observed-only sums and per-counter listing-day coverage at every aggregation level.
+- Compute ratios using only matched view/contact cells; preserve full-period totals, ranking and recommendations.
+- Distinguish returned zero from no observations. Private Markdown and JSON reports show observed coverage; public CI reports only a fixed availability label.
+- Four regression tests cover mixed coverage, paired ratios, zeros, complete periods and output privacy.

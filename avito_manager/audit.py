@@ -34,6 +34,33 @@ def pct(value):
 def metrics(row):
     return " | ".join([cell(row.get("views")), cell(row.get("contacts")),cell(row.get("favorites")),pct(row.get("contact_rate_percent"))])
 
+def observed_metrics(window):
+    expected=window["expected_cells"]
+    cells=[f"{cell(window[key])} ({window['covered_cells'][key]}/{expected})"
+           for key in ("views","contacts","favorites")]
+    cells.append(f"{pct(window['contact_rate_percent'])} ({window['paired_cells']}/{expected})")
+    return " | ".join(cells)
+
+def render_observed(report):
+    """Separate observed cells from full-period statistics; never imply completeness."""
+    if "observed_window" not in report["totals"]:
+        return []
+    header="| Просмотры (покрытие) | Контакты (покрытие) | Избранное (покрытие) | Контакты / просмотры (парное покрытие) |"
+    lines=["","## Фактически полученные данные (не итог периода)","",
+           "В скобках — число полученных / ожидаемых ячеек «объявление-день». Суммы не экстраполируются. Отношение рассчитано только по ячейкам, где одновременно известны просмотры и контакты; отдельные суммы могут охватывать разные дни.",
+           "Нулевое значение означает полученный ноль; н/д — нет наблюдений. Неполные данные не участвуют в рейтинге полного периода.","",
+           header,"|---:|---:|---:|---:|",f"| {observed_metrics(report['totals']['observed_window'])} |",
+           "","### По категориям","", "| Категория "+header,"|---|---:|---:|---:|---:|"]
+    for row in report["categories"]:
+        lines.append(f"| {cell(row['category'])} | {observed_metrics(row['observed_window'])} |")
+    lines += ["","### По объявлениям","","| ID | Название "+header,"|---:|---|---:|---:|---:|---:|"]
+    for row in report["listings"]:
+        lines.append(f"| {row['id']} | {cell(row['title'])} | {observed_metrics(row['observed_window'])} |")
+    lines += ["","### По дням","","| Дата "+header,"|---|---:|---:|---:|---:|"]
+    for row in report["daily"]:
+        lines.append(f"| {row['date']} | {observed_metrics(row['observed_window'])} |")
+    return lines
+
 def render_report(report):
     coverage=report["coverage"]
     lines=["# Отчёт Avito AI Manager PRO", "",
@@ -77,6 +104,7 @@ def render_report(report):
         "| Дата | Просмотры | Контакты | Избранное | Отношение |","|---|---:|---:|---:|---:|"]
     for row in report["daily"]:
         lines.append(f"| {row['date']} | {metrics(row)} |")
+    lines.extend(render_observed(report))
     lines += ["","Рекомендации являются эвристиками, а не доказательством причин. Порог 100 просмотров выбран как предварительный критерий, не рыночный норматив. Расходы, заказы, доходы и конкуренты не оценивались.",""]
     return "\n".join(lines)
 
@@ -108,6 +136,9 @@ def public_status(report):
                  for reason in row.get("coverage_reasons",())
                  if reason in COVERAGE_REASONS}
         result["reasons"]=[reason for reason in COVERAGE_REASONS if reason in reasons] or ["coverage_unspecified"]
+        window=report["totals"].get("observed_window")
+        if window is not None:
+            result["report_availability"]="observed_data" if any(window["covered_cells"].values()) else "no_observations"
     return result
 
 def main(argv=None):

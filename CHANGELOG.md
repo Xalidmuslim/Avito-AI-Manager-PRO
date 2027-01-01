@@ -37,3 +37,10 @@
 - Compute ratios using only matched view/contact cells; preserve full-period totals, ranking and recommendations.
 - Distinguish returned zero from no observations. Private Markdown and JSON reports show observed coverage; public CI reports only a fixed availability label.
 - Four regression tests cover mixed coverage, paired ratios, zeros, complete periods and output privacy.
+
+## v0.3 — private daily history (candidate)
+
+- Immutable daily seven-day snapshots, private permissions, concurrency lock and atomic publication/index.
+- Mobile-readable offline HTML and historical index; strict adjacent-week comparison on identical listing scope.
+- Safe status-only logs, public CI export blocked, Linux user timer templates and SFTP instructions.
+- Nine offline regression tests. Hosting, scheduled execution and phone delivery are not yet deployed.

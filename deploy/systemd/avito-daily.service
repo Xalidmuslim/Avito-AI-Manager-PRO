@@ -1,0 +1,11 @@
+[Unit]
+Description=Avito private daily analytics snapshot
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/avito-manager
+EnvironmentFile=%h/.config/avito-manager/credentials.env
+ExecStart=/usr/bin/python3 -m avito_manager.daily --live --root %h/.local/share/avito-manager/reports
+UMask=0077
+NoNewPrivileges=true
+TimeoutStartSec=10min

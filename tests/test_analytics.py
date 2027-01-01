@@ -1,0 +1,79 @@
+import unittest
+from datetime import date
+from avito_manager.analytics import collect_report, list_active, summarize, AnalyticsError
+
+D1,D2=date(2026,12,30),date(2026,12,31)
+def item(i, title="Service", category="Design"):
+    return {"id":i,"title":title,"status":"active","category":{"id":1,"name":category}}
+def day(date, views=100, contacts=5, favorites=2):
+    return {"date":date,"uniqViews":views,"uniqContacts":contacts,"uniqFavorites":favorites}
+def rows(i, *days):
+    return {"itemId":i,"stats":list(days)}
+class Fake:
+    def __init__(self, items, stats):
+        self.items,self.stats=items,stats
+        self.calls=[]
+    def profile(self):return {"id":42}
+    def listings(self,*,page,per_page,statuses):
+        self.calls.append(("list",page))
+        return {"resources":self.items[(page-1)*per_page:page*per_page]}
+    def statistics(self, ids, start,end):
+        self.calls.append(("stats",ids))
+        return {"result":{"items":[r for r in self.stats if r["itemId"] in ids]}}
+
+class AnalyticsTests(unittest.TestCase):
+    def test_exact_pagination_and_batches(self):
+        f=Fake([item(i) for i in range(1,202)], [])
+        report=collect_report(f,D1,D2)
+        self.assertEqual(len(report["listings"]),201)
+        self.assertEqual([len(c[1]) for c in f.calls if c[0]=="stats"],[200,1])
+        self.assertEqual([c[1] for c in f.calls if c[0]=="list"],[1,2,3,4,5])
+    def test_full_period_and_contact_ratio(self):
+        f=Fake([item(1)],[rows(1,day(str(D1)),day(str(D2),50,4,1))])
+        r=collect_report(f,D1,D2)
+        a=r["listings"][0]
+        self.assertEqual(a["views"],150)
+        self.assertEqual(a["contacts"],9)
+        self.assertEqual(a["contact_rate_percent"],6.0)
+        self.assertEqual(r["totals"]["views"],150)
+    def test_missing_day_is_not_zero(self):
+        f=Fake([item(1),item(2)],[rows(1,day(str(D1)))])
+        r=collect_report(f,D1,D2)
+        self.assertIsNone(r["listings"][0]["views"])
+        self.assertEqual(r["listings"][0]["observed"]["views"],100)
+        self.assertIsNone(r["totals"]["views"])
+        self.assertEqual(r["coverage"]["complete_listings"],0)
+    def test_duplicate_day_rejected(self):
+        f=Fake([item(1)],[rows(1,day(str(D1)),day(str(D1)))])
+        with self.assertRaises(AnalyticsError):
+            collect_report(f,D1,D2)
+    def test_zero_views_no_rate(self):
+        f=Fake([item(1)],[rows(1,day(str(D1),0,0),day(str(D2),0,0))])
+        a=collect_report(f,D1,D2)["listings"][0]
+        self.assertEqual(a["views"],0)
+        self.assertIsNone(a["contact_rate_percent"])
+    def test_weak_signal_when_enough_views_no_contacts(self):
+        f=Fake([item(1)],[rows(1,day(str(D1),50,0),day(str(D2),50,0))])
+        a=collect_report(f,D1,D2)["listings"][0]
+        self.assertIn("review_offer",a["recommendations"])
+    def test_missing_counter_not_zero(self):
+        d=day(str(D1))
+        del d["uniqContacts"]
+        r=collect_report(Fake([item(1)],[rows(1,d,day(str(D2)))]),D1,D2)
+        self.assertIsNone(r["listings"][0]["contacts"])
+        self.assertEqual(r["listings"][0]["views"],200)
+    def test_duplicate_page_is_not_silently_discarded(self):
+        class Repeated(Fake):
+            def listings(self,**kwargs): return {"resources":[item(i) for i in range(1,51)]}
+        with self.assertRaises(AnalyticsError):
+            list_active(Repeated([],[]))
+    def test_unexpected_id_rejected(self):
+        class Wrong(Fake):
+            def statistics(self,*args):return {"result":{"items":[rows(99,day(str(D1)))]}}
+        with self.assertRaises(AnalyticsError):
+            collect_report(Wrong([item(1)],[]),D1,D2)
+    def test_empty_account_is_empty_not_error(self):
+        r=collect_report(Fake([],[]),D1,D2)
+        self.assertEqual(r["coverage"]["listings"],0)
+        self.assertEqual(r["totals"]["views"],0)
+        self.assertIsNone(r["totals"]["contact_rate_percent"])

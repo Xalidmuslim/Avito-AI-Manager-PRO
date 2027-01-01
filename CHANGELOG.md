@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0 candidate (unreleased)
+
+### Added
+- Bounded listing pagination, batched daily statistics, coverage-aware totals, category summaries and daily trends.
+- Rule-based recommendations, private Markdown/JSON history snapshots, status-only readiness workflow.
+
+### Limitations
+- Detailed live analytics not yet verified; incomplete data is not imputed. No public report exports, costs, sales or competitor data.
+
 ## 0.1.0 candidate (unreleased)
 
 ### Added

@@ -36,3 +36,9 @@ python3 -m compileall -q avito_manager tests
 ## Analytics PRO v0.3 (candidate)
 
 [Приватные ежедневные отчёты и история](docs/v0.3.md): защищённые снимки за 7 завершённых дней, HTML для смартфона, сравнение непересекающихся недель и шаблоны systemd. Автоматический сбор требует отдельного доверенного хоста; публичный CI не экспортирует отчёты.
+
+## MCP read-only bridge (v0.3.1 candidate)
+
+[Setup and security gates](docs/mcp.md). Install the optional requirements and
+run the tests before deploying. OAuth resource-server integration must be
+configured and verified with a real authorization provider first.

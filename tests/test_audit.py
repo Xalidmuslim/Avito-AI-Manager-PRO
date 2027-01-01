@@ -47,3 +47,24 @@ class AuditTests(unittest.TestCase):
     def test_partial_status(self):
         sample={**SAMPLE,"coverage":{"listings":2,"complete_listings":1,"days":2}}
         self.assertEqual(report_status(sample),"partial")
+
+    @patch.dict(os.environ,{"AVITO_CLIENT_ID":"fake","AVITO_CLIENT_SECRET":"fake","GITHUB_ACTIONS":"true"})
+    def test_partial_ci_only_fixed_reason_labels(self):
+        import json
+        sample={**SAMPLE,"coverage":{"listings":1,"complete_listings":0,"days":2},
+                "listings":[{**SAMPLE["listings"][0],
+                             "coverage_reasons":["statistics_counters_missing","PRIVATE PAYLOAD","statistics_days_missing"]}]}
+        with patch("avito_manager.audit.collect_report",return_value=sample), redirect_stdout(out:=StringIO()):
+            self.assertEqual(main(["--live","--status-only"]),1)
+        self.assertEqual(json.loads(out.getvalue()),{"analytics":"partial","reasons":["statistics_days_missing","statistics_counters_missing"]})
+        self.assertNotIn("PRIVATE",out.getvalue())
+        self.assertNotIn("100",out.getvalue())
+
+    def test_private_report_explains_coverage(self):
+        sample={**SAMPLE,"coverage":{"listings":1,"complete_listings":0,"days":2},
+                "listings":[{**SAMPLE["listings"][0],"coverage_reasons":["statistics_days_missing"],
+                             "covered_days":{"views":1,"contacts":1,"favorites":0},"leading_day_gap":True}]}
+        rendered=render_report(sample)
+        self.assertIn("1/1/0 из 2",rendered)
+        self.assertIn("Пропуск в начале периода",rendered)
+        self.assertIn("не подтверждает",rendered)

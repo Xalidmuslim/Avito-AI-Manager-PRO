@@ -77,3 +77,23 @@ class AnalyticsTests(unittest.TestCase):
         self.assertEqual(r["coverage"]["listings"],0)
         self.assertEqual(r["totals"]["views"],0)
         self.assertIsNone(r["totals"]["contact_rate_percent"])
+
+    def test_diagnostics_distinguish_missing_item_days_and_counters(self):
+        r=collect_report(Fake([item(1),item(2),item(3),item(4)],
+            [rows(2),rows(3,day(str(D2),0,0,None)),
+             rows(4,day(str(D1),0,0,0),day(str(D2),0,0,0))]),D1,D2)
+        a,b,c,d=r["listings"]
+        self.assertEqual(a["coverage_reasons"],["statistics_item_missing"])
+        self.assertEqual(b["coverage_reasons"],["statistics_days_missing"])
+        self.assertEqual(c["coverage_reasons"],["statistics_days_missing","statistics_counters_missing"])
+        self.assertTrue(c["leading_day_gap"])
+        self.assertIsNone(c["favorites"])
+        self.assertIsNone(c["views"])
+        self.assertEqual(d["coverage_reasons"],[])
+        self.assertEqual(d["views"],0)
+        self.assertEqual(r["coverage"]["complete_listings"],1)
+
+    def test_missing_last_day_does_not_imply_recent_publication(self):
+        row=collect_report(Fake([item(1)],[rows(1,day(str(D1)))]),D1,D2)["listings"][0]
+        self.assertFalse(row["leading_day_gap"])
+        self.assertIsNone(row["views"])
